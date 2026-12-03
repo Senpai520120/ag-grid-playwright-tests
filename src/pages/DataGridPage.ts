@@ -14,6 +14,16 @@ export const Col = {
 /** Column AG Grid adds for the group tree when rows are grouped. */
 export const GROUP_COLUMN = 'ag-Grid-AutoColumn';
 
+/** Number of records with the default "Data Size = 1,000 Rows" setting. */
+export const DEFAULT_ROW_COUNT = 1000;
+
+/**
+ * Element that scrolls the rows vertically. `.ag-grid-viewport` is the current AG Grid DOM;
+ * `.ag-body-viewport` is the one older AG Grid versions use, kept as a fallback in case the demo
+ * site changes its grid version (not verified against an older version).
+ */
+const ROWS_SCROLLER = '.ag-grid-viewport, .ag-body-viewport';
+
 export type ColId = (typeof Col)[keyof typeof Col];
 
 export type TextFilterType = 'Contains' | 'Equals';
@@ -62,7 +72,7 @@ export class DataGridPage {
     await expect(this.dataSizeSelect).toContainText('1,000 Rows');
     await expect(this.themeSelect).toContainText('Quartz');
     await expect(this.grid.locator('.ag-row[row-index="0"]')).toBeVisible();
-    expect(await this.getDisplayedRowCount()).toBe(1000);
+    expect(await this.getDisplayedRowCount()).toBe(DEFAULT_ROW_COUNT);
   }
 
   // ---------- locators ----------
@@ -99,9 +109,9 @@ export class DataGridPage {
 
   /** Scrolls the grid horizontally until the column's header is rendered and fully in view. */
   async scrollColumnIntoView(colId: string): Promise<void> {
-    const found = await this.grid.evaluate(async (root, id) => {
+    const found = await this.grid.evaluate(async (root, { id, rowsScroller }) => {
       const scroller = root.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport');
-      const body = root.querySelector<HTMLElement>('.ag-grid-viewport') ?? root;
+      const body = root.querySelector<HTMLElement>(rowsScroller) ?? root;
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const isInView = () => {
         const header = root.querySelector(`.ag-header-row-column .ag-header-cell[col-id="${id}"]`);
@@ -120,7 +130,7 @@ export class DataGridPage {
         if (isInView()) return true;
       }
       return isInView();
-    }, colId);
+    }, { id: colId, rowsScroller: ROWS_SCROLLER });
     if (!found) throw new Error(`Column "${colId}" could not be scrolled into view`);
   }
 
@@ -172,7 +182,7 @@ export class DataGridPage {
 
   /** Text filter with an operator. For multi filters (Language, Game Name) it uses the "Text Filter" sub-menu. */
   async filterByText(colId: string, type: TextFilterType, value: string): Promise<void> {
-    await this.applyConditionFilter(colId, type, String(value));
+    await this.applyConditionFilter(colId, type, value);
   }
 
   /** Number filter with an operator (Total Winnings, Oct). */
@@ -245,14 +255,10 @@ export class DataGridPage {
 
   /** Expands all groups with "Expand All Row Groups" from the Group column menu. */
   async expandAllGroups(): Promise<void> {
-    const groupCount = await this.grid.evaluate((root) => {
-      // Before expanding, every displayed row is a group row.
-      const viewport = root.querySelector('[aria-rowcount]');
-      const headerRows = Math.max(0, ...[...root.querySelectorAll('.ag-header-row[aria-rowindex]')].map((r) => Number(r.getAttribute('aria-rowindex'))));
-      return Number(viewport?.getAttribute('aria-rowcount')) - headerRows;
-    });
+    // Before expanding, every displayed row is a group row; afterwards every record is shown too.
+    const groupCount = await this.getDisplayedRowCount();
     await this.clickColumnMenuItem(GROUP_COLUMN, 'Expand All Row Groups');
-    await expect.poll(() => this.getDisplayedRowCount()).toBe(groupCount + 1000);
+    await expect.poll(() => this.getDisplayedRowCount()).toBe(groupCount + DEFAULT_ROW_COUNT);
   }
 
   // ---------- reading rows ----------
@@ -287,9 +293,9 @@ export class DataGridPage {
   }
 
   private async scanRows(colIds: string[]): Promise<GridRow[]> {
-    return this.grid.evaluate(async (root, ids) => {
-      const viewport = root.querySelector<HTMLElement>('.ag-grid-viewport');
-      if (!viewport) throw new Error('Grid viewport not found');
+    return this.grid.evaluate(async (root, { ids, rowsScroller }) => {
+      const viewport = root.querySelector<HTMLElement>(rowsScroller);
+      if (!viewport) throw new Error(`Grid rows scroller not found (${rowsScroller})`);
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
       const rows = new Map<number, GridRow>();
@@ -349,7 +355,7 @@ export class DataGridPage {
       collect();
       viewport.scrollTop = 0;
       return [...rows.values()];
-    }, colIds);
+    }, { ids: colIds, rowsScroller: ROWS_SCROLLER });
   }
 }
 

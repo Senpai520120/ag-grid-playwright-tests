@@ -1,5 +1,5 @@
 import { test, expect } from '../src/fixtures';
-import { Col, type SortDirection } from '../src/pages/DataGridPage';
+import { Col, DEFAULT_ROW_COUNT, type SortDirection } from '../src/pages/DataGridPage';
 import { compareStrings, findOrderViolation, parseMoney } from '../src/utils/values';
 
 const columns = [
@@ -20,7 +20,7 @@ test.describe('Sorting', () => {
         const after = await grid.getColumnValues(colId);
 
         // Same rows, only the order changed.
-        expect(after).toHaveLength(1000);
+        expect(after).toHaveLength(DEFAULT_ROW_COUNT);
         const byText = (a: string, b: string) => a.localeCompare(b);
         expect([...after].sort(byText)).toEqual([...before].sort(byText));
 

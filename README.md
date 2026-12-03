@@ -26,6 +26,7 @@ npm run report                            # open the HTML report of the last run
 npm run typecheck                         # TypeScript check
 npm run lint                              # ESLint: TypeScript, SonarJS and Playwright rules
 npm run test:mutations                    # prove the checks can fail (see "Quality checks")
+npm run test:video                        # full-HD video of every test, 500 ms slow-motion, saved to videos/
 ```
 
 On failure, Playwright keeps a trace, screenshot and video in `test-results/`
@@ -46,6 +47,7 @@ tests/
   grouping.spec.ts         6 tests
 scripts/
   check-oracles.mjs       mutation check of the tests' own assertions
+  record-videos.mjs       records videos of all tests (npm run test:video)
 eslint.config.mjs
 playwright.config.ts
 ```
@@ -60,7 +62,10 @@ playwright.config.ts
 | Sorting | Name, Language, Total Winnings, Oct | ascending and descending | all 1,000 values are in order, header `aria-sort` matches, the set of values is unchanged |
 | Grouping | Language, Country, Game Name | all groups expanded; one group expanded by its chevron | each row sits under the group with its own value, group counts `(n)` match the rows shown, one group per distinct value, all 1,000 records present |
 
-Every filter test also checks that the filter left at least one row and removed at least one.
+Every filter test reads the column before and after filtering and checks both directions:
+**no extra rows** (every row left matches the condition) and **no lost rows** (every row that matched before
+filtering is still shown, same values and same number). It also checks that the filter left at least one row
+and removed at least one.
 
 ## How it works (design decisions)
 
@@ -90,7 +95,8 @@ Every filter test also checks that the filter left at least one row and removed 
   source code; here the application is a third-party website, so `npm run test:mutations` mutates the *tests*
   instead. Each mutant adds one deliberate bug (wrong expected value, wrong sort direction, grouping by another
   column, a Page Object that ignores the filter operator, a row reader that skips rows) and runs the test that
-  should catch it. Result: **6 of 6 mutants killed**.
+  should catch it. Result: **7 of 7 mutants killed**. One mutant loosens a Contains check (`'a'` instead of
+  `'an'`): every row left still passes it, so only the "no lost rows" check catches it.
   The first run had a survivor: "Equals English" and "Contains English" return the same rows in this data, so the
   Equals test could not tell the operators apart. The "Equals does not match a partial value" tests were added
   for that.
@@ -117,3 +123,8 @@ The task allowed reasonable assumptions; these are mine:
 8. **Browser: Chromium, 1920×1080.** The page is a public live site, so a test may fail if the site changes or is
    down; CI keeps one retry for network hiccups.
 9. **TypeScript 6.0**, not 7.0: `typescript-eslint` does not support TypeScript 7 yet.
+10. **AG Grid version on the site may change.** Row reading relies on the current AG Grid DOM (`.ag-grid-viewport`);
+    `.ag-body-viewport` from older AG Grid versions is kept as a fallback, but it was not tested against an older version.
+11. **Videos** are recorded only by `npm run test:video` (2 parallel browsers, full HD). Normal runs keep
+    Playwright's small default video size for failed tests only: full-HD encoding in many parallel browsers
+    slows tests down until they time out.

@@ -25,6 +25,14 @@ const mutants = [
     test: 'Filtering Total Winnings: Greater than',
   },
   {
+    // Every row left still contains "a", so only the "no lost rows" check can catch this.
+    name: 'Contains check is looser than the filter applied',
+    file: 'tests/filtering.spec.ts',
+    from: "(v) => v.toLowerCase().includes('an')",
+    to: "(v) => v.toLowerCase().includes('a')",
+    test: 'Filtering Language: Contains',
+  },
+  {
     name: 'Page Object ignores the filter operator (stays on the default)',
     file: 'src/pages/DataGridPage.ts',
     from: 'if ((await operator.innerText()).trim() !== type) {',

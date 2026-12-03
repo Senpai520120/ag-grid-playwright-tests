@@ -1,5 +1,5 @@
 import { test, expect } from '../src/fixtures';
-import { Col, type DataGridPage, type GridRow } from '../src/pages/DataGridPage';
+import { Col, DEFAULT_ROW_COUNT, type DataGridPage, type GridRow } from '../src/pages/DataGridPage';
 
 const columns = [
   { title: 'Language', colId: Col.language },
@@ -61,7 +61,7 @@ test.describe('Grouping', () => {
       const groups = rows.filter((r) => r.isGroup);
       expect(new Set(groups.map((g) => g.groupKey)), 'one group per distinct value').toEqual(expectedGroups);
       expect(groups.every((g) => g.level === 0)).toBe(true);
-      expect(rows.filter((r) => !r.isGroup), 'all 1000 records are shown under groups').toHaveLength(1000);
+      expect(rows.filter((r) => !r.isGroup), 'all records are shown under groups').toHaveLength(DEFAULT_ROW_COUNT);
 
       checkGroups(rows, valueById);
     });

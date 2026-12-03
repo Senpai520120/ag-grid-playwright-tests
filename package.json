@@ -9,7 +9,8 @@
     "report": "playwright show-report",
     "typecheck": "tsc",
     "lint": "eslint .",
-    "test:mutations": "node scripts/check-oracles.mjs"
+    "test:mutations": "node scripts/check-oracles.mjs",
+    "test:video": "node scripts/record-videos.mjs"
   },
   "keywords": [],
   "author": "",

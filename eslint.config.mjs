@@ -24,7 +24,7 @@ export default tseslint.config(
     rules: {
       ...playwright.configs['flat/recommended'].rules,
       // Assertions live in helper functions (expectAll, checkGroups) — tell the rule about them.
-      'playwright/expect-expect': ['error', { assertFunctionNames: ['expectAll', 'checkGroups'] }],
+      'playwright/expect-expect': ['error', { assertFunctionNames: ['expectFiltered', 'checkGroups'] }],
     },
   },
   {
