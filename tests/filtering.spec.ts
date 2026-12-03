@@ -30,6 +30,19 @@ test.describe('Filtering', () => {
     expectAll(await grid.getColumnValues(Col.language), (v) => v === 'English', 'Language = English');
   });
 
+  // "Equals English" and "Contains English" return the same rows in this data, so the tests above
+  // cannot tell the two operators apart. A partial value can: Equals must match nothing.
+  for (const [title, colId, partial] of [
+    ['Language', Col.language, 'Engl'],
+    ['Game Name', Col.gameName, 'Ches'],
+  ] as const) {
+    test(`${title}: Equals does not match a partial value`, async ({ grid }) => {
+      await grid.filterByText(colId, 'Equals', partial);
+      expect(await grid.getDisplayedRowCount()).toBe(0);
+      expect(await grid.getColumnValues(colId)).toEqual([]);
+    });
+  }
+
   test('Country: set filter keeps only the selected countries', async ({ grid }) => {
     const countries = ['Ireland', 'France'];
     await grid.filterBySetValues(Col.country, countries);

@@ -21,7 +21,8 @@ test.describe('Sorting', () => {
 
         // Same rows, only the order changed.
         expect(after).toHaveLength(1000);
-        expect([...after].sort()).toEqual([...before].sort());
+        const byText = (a: string, b: string) => a.localeCompare(b);
+        expect([...after].sort(byText)).toEqual([...before].sort(byText));
 
         const broken = findOrderViolation(after, compare, direction);
         expect(broken, broken < 0 ? '' : `order breaks at row ${broken}: "${after[broken - 1]}" then "${after[broken]}"`).toBe(-1);

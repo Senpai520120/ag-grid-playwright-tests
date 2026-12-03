@@ -263,26 +263,19 @@ export class DataGridPage {
    */
   async getAllRows(colIds: string[] = []): Promise<GridRow[]> {
     const merged = new Map<number, GridRow>();
-    const pending = [...colIds];
+    let pending = [...colIds];
     // Columns that are far apart are not rendered at the same time, so read in several passes.
     do {
       if (pending.length) await this.scrollColumnIntoView(pending[0]);
       const pass = await this.scanRows(colIds);
-      for (const row of pass) {
-        const existing = merged.get(row.index);
-        if (!existing) merged.set(row.index, row);
-        else Object.assign(existing.values, row.values);
-      }
-      const rows = [...merged.values()];
-      for (let i = pending.length - 1; i >= 0; i--) {
-        if (rows.every((r) => r.isGroup || r.values[pending[i]] !== undefined)) pending.splice(i, 1);
-      }
-      if (pending.length && pass.every((r) => r.isGroup || r.values[pending[0]] === undefined)) {
+      mergeRows(merged, pass);
+      if (pending.length && missingIn(pass, pending[0])) {
         throw new Error(`Column "${pending[0]}" was not rendered`);
       }
+      pending = pending.filter((id) => missingIn([...merged.values()], id));
     } while (pending.length);
 
-    const rows = [...merged.values()].sort((a, b) => a.index - b.index);
+    const rows = [...merged.values()].sort((x, y) => x.index - y.index);
     expect(rows.length, 'all displayed rows were read').toBe(await this.getDisplayedRowCount());
     return rows;
   }
@@ -299,7 +292,7 @@ export class DataGridPage {
       if (!viewport) throw new Error('Grid viewport not found');
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-      const rows = new Map<number, any>();
+      const rows = new Map<number, GridRow>();
 
       const cellText = (cell: Element): string => {
         const checkbox = cell.querySelector<HTMLInputElement>('input[type="checkbox"]');
@@ -307,28 +300,38 @@ export class DataGridPage {
         return (cell as HTMLElement).innerText.trim();
       };
 
+      const newRow = (el: Element): GridRow => ({
+        index: Number(el.getAttribute('row-index')),
+        rowId: el.getAttribute('row-id') ?? '',
+        isGroup: el.classList.contains('ag-row-group'),
+        level: Number([...el.classList].find((c) => c.startsWith('ag-row-level-'))?.replace('ag-row-level-', '') ?? 0),
+        values: {},
+      });
+
+      const readGroup = (el: Element, row: GridRow) => {
+        if (!row.isGroup || row.groupKey !== undefined) return;
+        const value = el.querySelector<HTMLElement>('.ag-group-value');
+        const count = el.querySelector<HTMLElement>('.ag-group-child-count');
+        if (value) row.groupKey = value.innerText.trim();
+        if (count) row.groupCount = Number(count.innerText.replace(/\D/g, ''));
+      };
+
+      const readCells = (el: Element, row: GridRow) => {
+        for (const id of ids) {
+          const cell = el.querySelector(`.ag-cell[col-id="${id}"]`);
+          if (!cell) continue;
+          const text = cellText(cell);
+          // A cell can be rendered empty for a moment; keep the first non-empty text.
+          if (row.values[id] === undefined || (row.values[id] === '' && text !== '')) row.values[id] = text;
+        }
+      };
+
       const collect = () => {
         for (const el of root.querySelectorAll('.ag-row[row-index]')) {
           const index = Number(el.getAttribute('row-index'));
-          const row = rows.get(index) ?? {
-            index,
-            rowId: el.getAttribute('row-id') ?? '',
-            isGroup: el.classList.contains('ag-row-group'),
-            level: Number([...el.classList].find((c) => c.startsWith('ag-row-level-'))?.replace('ag-row-level-', '') ?? 0),
-            values: {} as Record<string, string>,
-          };
-          if (row.isGroup && row.groupKey === undefined) {
-            const value = el.querySelector<HTMLElement>('.ag-group-value');
-            const count = el.querySelector<HTMLElement>('.ag-group-child-count');
-            if (value) row.groupKey = value.innerText.trim();
-            if (count) row.groupCount = Number(count.innerText.replace(/[^0-9]/g, ''));
-          }
-          for (const id of ids) {
-            const cell = el.querySelector(`.ag-cell[col-id="${id}"]`);
-            if (!cell) continue;
-            const text = cellText(cell);
-            if (row.values[id] === undefined || (row.values[id] === '' && text !== '')) row.values[id] = text;
-          }
+          const row = rows.get(index) ?? newRow(el);
+          readGroup(el, row);
+          readCells(el, row);
           rows.set(index, row);
         }
       };
@@ -348,6 +351,20 @@ export class DataGridPage {
       return [...rows.values()];
     }, colIds);
   }
+}
+
+/** Adds rows from one scan pass to the rows read so far (same `row-index` = same row). */
+function mergeRows(target: Map<number, GridRow>, pass: GridRow[]): void {
+  for (const row of pass) {
+    const existing = target.get(row.index);
+    if (existing) Object.assign(existing.values, row.values);
+    else target.set(row.index, row);
+  }
+}
+
+/** True when some leaf row has no value read for the column yet. */
+function missingIn(rows: GridRow[], colId: string): boolean {
+  return rows.some((r) => !r.isGroup && r.values[colId] === undefined);
 }
 
 function escapeRegExp(text: string): string {
