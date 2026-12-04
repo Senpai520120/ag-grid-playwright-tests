@@ -1,0 +1,3 @@
+# Always LF in the repo and in the working tree, on every OS: Prettier checks LF,
+# and scripts/check-oracles.mjs searches code with LF line breaks.
+* text=auto eol=lf
