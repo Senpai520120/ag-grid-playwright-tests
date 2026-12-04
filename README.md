@@ -25,14 +25,14 @@ npx playwright test -g "Language: Equals" # one test by name
 npm run report                            # open the HTML report of the last run
 npm run typecheck                         # TypeScript check
 npm run lint                              # ESLint: TypeScript, SonarJS and Playwright rules
+npm run format                            # Prettier: format the code (format:check only checks)
 npm run test:mutations                    # prove the checks can fail (see "Quality checks")
-npm run test:video                        # full-HD video of every test, 500 ms slow-motion, saved to videos/
 ```
 
 On failure, Playwright keeps a trace, screenshot and video in `test-results/`
 (`npx playwright show-trace <path-to-trace.zip>`).
 
-CI: `.github/workflows/playwright.yml` runs typecheck, lint and the suite on every push and uploads the HTML report.
+CI: `.github/workflows/playwright.yml` runs typecheck, lint, the Prettier check and the suite on every push and uploads the HTML report.
 
 ## Project structure
 
@@ -47,7 +47,6 @@ tests/
   grouping.spec.ts         6 tests
 scripts/
   check-oracles.mjs       mutation check of the tests' own assertions
-  record-videos.mjs       records videos of all tests (npm run test:video)
 eslint.config.mjs
 playwright.config.ts
 ```
@@ -87,7 +86,7 @@ and removed at least one.
 ## Quality checks
 
 - **Stability** — the whole suite was run 3 times in a row (`npx playwright test --repeat-each=3`):
-  78 of 78 runs passed, no flaky tests.
+  84 of 84 runs passed (28 tests × 3), no flaky tests.
 - **Static analysis** — ESLint with `typescript-eslint` (type-aware rules), `eslint-plugin-sonarjs`
   (the SonarQube/SonarJS rule set: complexity, bug patterns, security hotspots) and `eslint-plugin-playwright`
   (missing `await`, tests without assertions, etc.). `npm run lint` is clean and runs in CI.
@@ -95,7 +94,8 @@ and removed at least one.
   source code; here the application is a third-party website, so `npm run test:mutations` mutates the *tests*
   instead. Each mutant adds one deliberate bug (wrong expected value, wrong sort direction, grouping by another
   column, a Page Object that ignores the filter operator, a row reader that skips rows) and runs the test that
-  should catch it. Result: **7 of 7 mutants killed**. One mutant loosens a Contains check (`'a'` instead of
+  should catch it. A mutant counts as killed only if the test fails with the expected error (a timeout or network
+failure is reported as ERROR). Result: **7 of 7 mutants killed**. One mutant loosens a Contains check (`'a'` instead of
   `'an'`): every row left still passes it, so only the "no lost rows" check catches it.
   The first run had a survivor: "Equals English" and "Contains English" return the same rows in this data, so the
   Equals test could not tell the operators apart. The "Equals does not match a partial value" tests were added
@@ -125,6 +125,3 @@ The task allowed reasonable assumptions; these are mine:
 9. **TypeScript 6.0**, not 7.0: `typescript-eslint` does not support TypeScript 7 yet.
 10. **AG Grid version on the site may change.** Row reading relies on the current AG Grid DOM (`.ag-grid-viewport`);
     `.ag-body-viewport` from older AG Grid versions is kept as a fallback, but it was not tested against an older version.
-11. **Videos** are recorded only by `npm run test:video` (2 parallel browsers, full HD). Normal runs keep
-    Playwright's small default video size for failed tests only: full-HD encoding in many parallel browsers
-    slows tests down until they time out.

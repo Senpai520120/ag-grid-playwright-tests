@@ -23,8 +23,11 @@ export default tseslint.config(
     ...playwright.configs['flat/recommended'],
     rules: {
       ...playwright.configs['flat/recommended'].rules,
-      // Assertions live in helper functions (expectAll, checkGroups) — tell the rule about them.
+      // Assertions live in helper functions (expectFiltered, checkGroups) — tell the rule about them.
       'playwright/expect-expect': ['error', { assertFunctionNames: ['expectFiltered', 'checkGroups'] }],
+      // Test-case tags come from loop data (variables); this rule only understands literal strings.
+      // Playwright itself rejects a tag that does not start with "@" when the tests are loaded.
+      'playwright/valid-test-tags': 'off',
     },
   },
   {

@@ -10,7 +10,8 @@
     "typecheck": "tsc",
     "lint": "eslint .",
     "test:mutations": "node scripts/check-oracles.mjs",
-    "test:video": "node scripts/record-videos.mjs"
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-playwright": "^2.12.2",
     "eslint-plugin-sonarjs": "^4.2.3",
+    "prettier": "3.10.2",
     "typescript": "~6.0",
     "typescript-eslint": "^8.74.0"
   }

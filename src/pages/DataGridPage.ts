@@ -7,12 +7,11 @@ export const Col = {
   country: 'country',
   gameName: 'game.name',
   bought: 'game.bought',
-  bankBalance: 'bankBalance',
   totalWinnings: 'totalWinnings',
   oct: 'oct',
 } as const;
 /** Column AG Grid adds for the group tree when rows are grouped. */
-export const GROUP_COLUMN = 'ag-Grid-AutoColumn';
+const GROUP_COLUMN = 'ag-Grid-AutoColumn';
 
 /** Number of records with the default "Data Size = 1,000 Rows" setting. */
 export const DEFAULT_ROW_COUNT = 1000;
@@ -23,8 +22,6 @@ export const DEFAULT_ROW_COUNT = 1000;
  * site changes its grid version (not verified against an older version).
  */
 const ROWS_SCROLLER = '.ag-grid-viewport, .ag-body-viewport';
-
-export type ColId = (typeof Col)[keyof typeof Col];
 
 export type TextFilterType = 'Contains' | 'Equals';
 export type NumberFilterType = 'Equals' | 'Greater than';
@@ -86,7 +83,9 @@ export class DataGridPage {
   }
 
   groupRow(key: string): Locator {
-    return this.grid.locator('.ag-row.ag-row-group').filter({ has: this.page.locator('.ag-group-value', { hasText: new RegExp(`^\\s*${escapeRegExp(key)}\\s*$`) }) });
+    return this.grid
+      .locator('.ag-row.ag-row-group')
+      .filter({ has: this.page.locator('.ag-group-value', { hasText: new RegExp(`^\\s*${escapeRegExp(key)}\\s*$`) }) });
   }
 
   // ---------- state ----------
@@ -96,7 +95,12 @@ export class DataGridPage {
     return this.grid.evaluate((root) => {
       const viewport = root.querySelector('[aria-rowcount]');
       const total = Number(viewport?.getAttribute('aria-rowcount'));
-      const headerRows = Math.max(0, ...[...root.querySelectorAll('.ag-header-row[aria-rowindex]')].map((r) => Number(r.getAttribute('aria-rowindex'))));
+      const headerRows = Math.max(
+        0,
+        ...[...root.querySelectorAll('.ag-header-row[aria-rowindex]')].map((r) =>
+          Number(r.getAttribute('aria-rowindex')),
+        ),
+      );
       return total - headerRows;
     });
   }
@@ -109,28 +113,31 @@ export class DataGridPage {
 
   /** Scrolls the grid horizontally until the column's header is rendered and fully in view. */
   async scrollColumnIntoView(colId: string): Promise<void> {
-    const found = await this.grid.evaluate(async (root, { id, rowsScroller }) => {
-      const scroller = root.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport');
-      const body = root.querySelector<HTMLElement>(rowsScroller) ?? root;
-      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const isInView = () => {
-        const header = root.querySelector(`.ag-header-row-column .ag-header-cell[col-id="${id}"]`);
-        if (!header) return false;
-        const h = header.getBoundingClientRect();
-        const b = body.getBoundingClientRect();
-        return h.left >= b.left - 1 && h.right <= b.right + 1;
-      };
-      if (isInView()) return true;
-      if (!scroller) return false;
-      const step = Math.max(100, Math.floor(scroller.clientWidth / 3));
-      for (let left = 0; left <= scroller.scrollWidth; left += step) {
-        scroller.scrollLeft = left;
-        scroller.dispatchEvent(new Event('scroll'));
-        await frame();
+    const found = await this.grid.evaluate(
+      async (root, { id, rowsScroller }) => {
+        const scroller = root.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport');
+        const body = root.querySelector<HTMLElement>(rowsScroller) ?? root;
+        const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const isInView = () => {
+          const header = root.querySelector(`.ag-header-row-column .ag-header-cell[col-id="${id}"]`);
+          if (!header) return false;
+          const h = header.getBoundingClientRect();
+          const b = body.getBoundingClientRect();
+          return h.left >= b.left - 1 && h.right <= b.right + 1;
+        };
         if (isInView()) return true;
-      }
-      return isInView();
-    }, { id: colId, rowsScroller: ROWS_SCROLLER });
+        if (!scroller) return false;
+        const step = Math.max(100, Math.floor(scroller.clientWidth / 3));
+        for (let left = 0; left <= scroller.scrollWidth; left += step) {
+          scroller.scrollLeft = left;
+          scroller.dispatchEvent(new Event('scroll'));
+          await frame();
+          if (isInView()) return true;
+        }
+        return isInView();
+      },
+      { id: colId, rowsScroller: ROWS_SCROLLER },
+    );
     if (!found) throw new Error(`Column "${colId}" could not be scrolled into view`);
   }
 
@@ -167,12 +174,17 @@ export class DataGridPage {
   async filterBySetValues(colId: string, values: string[]): Promise<void> {
     const before = await this.getDisplayedRowCount();
     const popup = await this.openFilter(colId);
-    const selectAll = popup.locator('.ag-set-filter-item').filter({ hasText: '(Select All)' }).locator('input[type="checkbox"]');
+    const selectAll = popup
+      .locator('.ag-set-filter-item')
+      .filter({ hasText: '(Select All)' })
+      .locator('input[type="checkbox"]');
     await selectAll.uncheck();
     const search = popup.getByPlaceholder('Search...');
     for (const value of values) {
       await search.fill(value);
       const item = popup.locator('.ag-set-filter-item').filter({ has: this.page.getByText(value, { exact: true }) });
+      // Data is generated: fail fast with a clear message instead of waiting for the test timeout.
+      await expect(item, `value "${value}" is not in the "${colId}" filter list`).toBeVisible({ timeout: 5_000 });
       await item.locator('input[type="checkbox"]').check();
     }
     await search.fill('');
@@ -198,13 +210,19 @@ export class DataGridPage {
     if (await multiFilterItem.count()) {
       // Multi filter: the condition filter lives in a sub-menu that opens on hover.
       await multiFilterItem.first().hover();
-      panel = this.page.locator('.ag-popup-child').filter({ has: this.page.locator('.ag-filter-select') }).last();
+      panel = this.page
+        .locator('.ag-popup-child')
+        .filter({ has: this.page.locator('.ag-filter-select') })
+        .last();
       await expect(panel).toBeVisible();
     }
     const operator = panel.locator('.ag-filter-select .ag-picker-field-wrapper').first();
     if ((await operator.innerText()).trim() !== type) {
       await operator.click();
-      await this.page.locator('.ag-select-list .ag-list-item').filter({ hasText: new RegExp(`^\\s*${escapeRegExp(type)}\\s*$`) }).click();
+      await this.page
+        .locator('.ag-select-list .ag-list-item')
+        .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(type)}\\s*$`) })
+        .click();
       await expect(operator).toHaveText(type);
     }
     await panel.locator('.ag-filter-from input').first().fill(value);
@@ -266,8 +284,29 @@ export class DataGridPage {
   /**
    * Reads every displayed row (scrolling through the whole grid) with the text of the given columns.
    * Also checks that the number of rows read equals the grid's own row count.
+   *
+   * Right after a filter the grid can already report the new row count while the removed rows are
+   * still in the DOM, fading out. So a mismatch is re-read until the DOM settles.
+   * A real bug — rows that are never read — fails on every attempt and still fails the test.
+   * One full read of 1,000 rows takes ~10 s (scrolling), so 30 s allows 2–3 attempts.
    */
   async getAllRows(colIds: string[] = []): Promise<GridRow[]> {
+    const deadline = Date.now() + 30_000;
+    let attempts = 0;
+    let rows: GridRow[];
+    let displayed: number;
+    do {
+      attempts++;
+      rows = await this.readAllRowsOnce(colIds);
+      displayed = await this.getDisplayedRowCount();
+    } while (rows.length !== displayed && Date.now() < deadline);
+    expect(rows.length, `all displayed rows were read (grid shows ${displayed}, attempts: ${attempts})`).toBe(
+      displayed,
+    );
+    return rows;
+  }
+
+  private async readAllRowsOnce(colIds: string[]): Promise<GridRow[]> {
     const merged = new Map<number, GridRow>();
     let pending = [...colIds];
     // Columns that are far apart are not rendered at the same time, so read in several passes.
@@ -281,9 +320,7 @@ export class DataGridPage {
       pending = pending.filter((id) => missingIn([...merged.values()], id));
     } while (pending.length);
 
-    const rows = [...merged.values()].sort((x, y) => x.index - y.index);
-    expect(rows.length, 'all displayed rows were read').toBe(await this.getDisplayedRowCount());
-    return rows;
+    return [...merged.values()].sort((x, y) => x.index - y.index);
   }
 
   /** Values of one column for all leaf (non-group) rows, in displayed order. */
@@ -293,69 +330,74 @@ export class DataGridPage {
   }
 
   private async scanRows(colIds: string[]): Promise<GridRow[]> {
-    return this.grid.evaluate(async (root, { ids, rowsScroller }) => {
-      const viewport = root.querySelector<HTMLElement>(rowsScroller);
-      if (!viewport) throw new Error(`Grid rows scroller not found (${rowsScroller})`);
-      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-      const rows = new Map<number, GridRow>();
+    return this.grid.evaluate(
+      async (root, { ids, rowsScroller }) => {
+        const viewport = root.querySelector<HTMLElement>(rowsScroller);
+        if (!viewport) throw new Error(`Grid rows scroller not found (${rowsScroller})`);
+        const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+        const rows = new Map<number, GridRow>();
 
-      const cellText = (cell: Element): string => {
-        const checkbox = cell.querySelector<HTMLInputElement>('input[type="checkbox"]');
-        if (checkbox && cell.querySelector('.ag-checkbox-cell')) return String(checkbox.checked);
-        return (cell as HTMLElement).innerText.trim();
-      };
+        const cellText = (cell: Element): string => {
+          const checkbox = cell.querySelector<HTMLInputElement>('input[type="checkbox"]');
+          if (checkbox && cell.querySelector('.ag-checkbox-cell')) return String(checkbox.checked);
+          return (cell as HTMLElement).innerText.trim();
+        };
 
-      const newRow = (el: Element): GridRow => ({
-        index: Number(el.getAttribute('row-index')),
-        rowId: el.getAttribute('row-id') ?? '',
-        isGroup: el.classList.contains('ag-row-group'),
-        level: Number([...el.classList].find((c) => c.startsWith('ag-row-level-'))?.replace('ag-row-level-', '') ?? 0),
-        values: {},
-      });
+        const newRow = (el: Element): GridRow => ({
+          index: Number(el.getAttribute('row-index')),
+          rowId: el.getAttribute('row-id') ?? '',
+          isGroup: el.classList.contains('ag-row-group'),
+          level: Number(
+            [...el.classList].find((c) => c.startsWith('ag-row-level-'))?.replace('ag-row-level-', '') ?? 0,
+          ),
+          values: {},
+        });
 
-      const readGroup = (el: Element, row: GridRow) => {
-        if (!row.isGroup || row.groupKey !== undefined) return;
-        const value = el.querySelector<HTMLElement>('.ag-group-value');
-        const count = el.querySelector<HTMLElement>('.ag-group-child-count');
-        if (value) row.groupKey = value.innerText.trim();
-        if (count) row.groupCount = Number(count.innerText.replace(/\D/g, ''));
-      };
+        const readGroup = (el: Element, row: GridRow) => {
+          if (!row.isGroup || row.groupKey !== undefined) return;
+          const value = el.querySelector<HTMLElement>('.ag-group-value');
+          const count = el.querySelector<HTMLElement>('.ag-group-child-count');
+          if (value) row.groupKey = value.innerText.trim();
+          if (count) row.groupCount = Number(count.innerText.replace(/\D/g, ''));
+        };
 
-      const readCells = (el: Element, row: GridRow) => {
-        for (const id of ids) {
-          const cell = el.querySelector(`.ag-cell[col-id="${id}"]`);
-          if (!cell) continue;
-          const text = cellText(cell);
-          // A cell can be rendered empty for a moment; keep the first non-empty text.
-          if (row.values[id] === undefined || (row.values[id] === '' && text !== '')) row.values[id] = text;
-        }
-      };
+        const readCells = (el: Element, row: GridRow) => {
+          for (const id of ids) {
+            const cell = el.querySelector(`.ag-cell[col-id="${id}"]`);
+            if (!cell) continue;
+            const text = cellText(cell);
+            // A cell can be rendered empty for a moment; keep the first non-empty text.
+            if (row.values[id] === undefined || (row.values[id] === '' && text !== '')) row.values[id] = text;
+          }
+        };
 
-      const collect = () => {
-        for (const el of root.querySelectorAll('.ag-row[row-index]')) {
-          const index = Number(el.getAttribute('row-index'));
-          const row = rows.get(index) ?? newRow(el);
-          readGroup(el, row);
-          readCells(el, row);
-          rows.set(index, row);
-        }
-      };
+        const collect = () => {
+          for (const el of root.querySelectorAll('.ag-row[row-index]')) {
+            const index = Number(el.getAttribute('row-index'));
+            const row = rows.get(index) ?? newRow(el);
+            readGroup(el, row);
+            readCells(el, row);
+            rows.set(index, row);
+          }
+        };
 
-      viewport.scrollTop = 0;
-      await frame();
-      await sleep(100);
-      for (let i = 0; i < 1000; i++) {
-        collect();
-        if (viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 1) break;
-        viewport.scrollTop += Math.floor(viewport.clientHeight * 0.6);
+        viewport.scrollTop = 0;
         await frame();
-        await sleep(50);
-      }
-      collect();
-      viewport.scrollTop = 0;
-      return [...rows.values()];
-    }, { ids: colIds, rowsScroller: ROWS_SCROLLER });
+        await sleep(100);
+        for (let i = 0; i < 1000; i++) {
+          collect();
+          if (viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 1) break;
+          viewport.scrollTop += Math.floor(viewport.clientHeight * 0.6);
+          await frame();
+          await sleep(50);
+        }
+        collect();
+        viewport.scrollTop = 0;
+        return [...rows.values()];
+      },
+      { ids: colIds, rowsScroller: ROWS_SCROLLER },
+    );
   }
 }
 

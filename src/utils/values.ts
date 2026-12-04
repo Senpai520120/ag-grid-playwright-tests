@@ -18,7 +18,11 @@ export function compareStrings(a: string, b: string): number {
 }
 
 /** Returns the first index where the list breaks the expected order, or -1 when the list is sorted. */
-export function findOrderViolation<T>(items: T[], compare: (a: T, b: T) => number, direction: 'ascending' | 'descending'): number {
+export function findOrderViolation<T>(
+  items: T[],
+  compare: (a: T, b: T) => number,
+  direction: 'ascending' | 'descending',
+): number {
   const sign = direction === 'ascending' ? 1 : -1;
   for (let i = 1; i < items.length; i++) {
     if (sign * compare(items[i - 1], items[i]) > 0) return i;

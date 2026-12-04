@@ -32,21 +32,22 @@ function multisetDifference(a: string[], b: string[]): string[] {
 }
 
 test.describe('Filtering', () => {
-  test('Name: set filter keeps only the selected name', async ({ grid }) => {
+  // Tags are the test case IDs from TEST_CASES.md: npx playwright test --grep @TC-F-01
+  test('Name: set filter keeps only the selected name', { tag: '@TC-F-01' }, async ({ grid }) => {
     const before = await grid.getColumnValues(Col.name);
     const name = before[0];
     await grid.filterBySetValues(Col.name, [name]);
     expectFiltered(before, await grid.getColumnValues(Col.name), (v) => v === name, `Name = ${name}`);
   });
 
-  test('Language: Contains', async ({ grid }) => {
+  test('Language: Contains', { tag: '@TC-F-02' }, async ({ grid }) => {
     const before = await grid.getColumnValues(Col.language);
     await grid.filterByText(Col.language, 'Contains', 'an');
     const after = await grid.getColumnValues(Col.language);
     expectFiltered(before, after, (v) => v.toLowerCase().includes('an'), 'Language contains "an"');
   });
 
-  test('Language: Equals', async ({ grid }) => {
+  test('Language: Equals', { tag: '@TC-F-03' }, async ({ grid }) => {
     const before = await grid.getColumnValues(Col.language);
     await grid.filterByText(Col.language, 'Equals', 'English');
     const after = await grid.getColumnValues(Col.language);
@@ -55,20 +56,23 @@ test.describe('Filtering', () => {
 
   // "Equals English" and "Contains English" return the same rows in this data, so the tests above
   // cannot tell the two operators apart. A partial value can: Equals must match nothing.
-  for (const [title, colId, partial] of [
-    ['Language', Col.language, 'Engl'],
-    ['Game Name', Col.gameName, 'Ches'],
+  for (const [title, colId, partial, tag] of [
+    ['Language', Col.language, 'Engl', '@TC-F-04'],
+    ['Game Name', Col.gameName, 'Ches', '@TC-F-08'],
   ] as const) {
-    test(`${title}: Equals does not match a partial value`, async ({ grid }) => {
+    test(`${title}: Equals does not match a partial value`, { tag }, async ({ grid }) => {
       const before = await grid.getColumnValues(colId);
-      expect(before.some((v) => v.includes(partial)), `data has values containing "${partial}"`).toBe(true);
+      expect(
+        before.some((v) => v.includes(partial)),
+        `data has values containing "${partial}"`,
+      ).toBe(true);
       await grid.filterByText(colId, 'Equals', partial);
       expect(await grid.getDisplayedRowCount()).toBe(0);
       expect(await grid.getColumnValues(colId)).toEqual([]);
     });
   }
 
-  test('Country: set filter keeps only the selected countries', async ({ grid }) => {
+  test('Country: set filter keeps only the selected countries', { tag: '@TC-F-05' }, async ({ grid }) => {
     const countries = ['Ireland', 'France'];
     const before = await grid.getColumnValues(Col.country);
     await grid.filterBySetValues(Col.country, countries);
@@ -76,22 +80,25 @@ test.describe('Filtering', () => {
     expectFiltered(before, after, (v) => countries.includes(v), `Country in ${countries.join(', ')}`);
   });
 
-  test('Game Name: Contains', async ({ grid }) => {
+  test('Game Name: Contains', { tag: '@TC-F-06' }, async ({ grid }) => {
     const before = await grid.getColumnValues(Col.gameName);
     await grid.filterByText(Col.gameName, 'Contains', 'ch');
     const after = await grid.getColumnValues(Col.gameName);
     expectFiltered(before, after, (v) => v.toLowerCase().includes('ch'), 'Game Name contains "ch"');
   });
 
-  test('Game Name: Equals', async ({ grid }) => {
+  test('Game Name: Equals', { tag: '@TC-F-07' }, async ({ grid }) => {
     const before = await grid.getColumnValues(Col.gameName);
     await grid.filterByText(Col.gameName, 'Equals', 'Chess');
     const after = await grid.getColumnValues(Col.gameName);
     expectFiltered(before, after, (v) => v === 'Chess', 'Game Name = Chess');
   });
 
-  for (const bought of ['True', 'False']) {
-    test(`Bought: set filter keeps only ${bought}`, async ({ grid }) => {
+  for (const [bought, tag] of [
+    ['True', '@TC-F-09'],
+    ['False', '@TC-F-10'],
+  ] as const) {
+    test(`Bought: set filter keeps only ${bought}`, { tag }, async ({ grid }) => {
       const before = await grid.getColumnValues(Col.bought);
       await grid.filterBySetValues(Col.bought, [bought]);
       const after = await grid.getColumnValues(Col.bought);
@@ -99,11 +106,11 @@ test.describe('Filtering', () => {
     });
   }
 
-  for (const [title, colId, threshold] of [
-    ['Total Winnings', Col.totalWinnings, 500_000],
-    ['Oct', Col.oct, 50_000],
+  for (const [title, colId, threshold, equalsTag, greaterTag] of [
+    ['Total Winnings', Col.totalWinnings, 500_000, '@TC-F-11', '@TC-F-12'],
+    ['Oct', Col.oct, 50_000, '@TC-F-13', '@TC-F-14'],
   ] as const) {
-    test(`${title}: Equals (default type)`, async ({ grid }) => {
+    test(`${title}: Equals (default type)`, { tag: equalsTag }, async ({ grid }) => {
       const before = await grid.getColumnValues(colId);
       const target = parseMoney(before[0]);
       await grid.filterByNumber(colId, 'Equals', target);
@@ -111,7 +118,7 @@ test.describe('Filtering', () => {
       expectFiltered(before, after, (v) => parseMoney(v) === target, `${title} = ${target}`);
     });
 
-    test(`${title}: Greater than`, async ({ grid }) => {
+    test(`${title}: Greater than`, { tag: greaterTag }, async ({ grid }) => {
       const before = await grid.getColumnValues(colId);
       await grid.filterByNumber(colId, 'Greater than', threshold);
       const after = await grid.getColumnValues(colId);
