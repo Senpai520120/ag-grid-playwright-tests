@@ -1,15 +1,13 @@
 import { test as base } from '@playwright/test';
-import { DataGridPage } from './pages/DataGridPage';
+import type { DataGrid } from './components/DataGrid';
+import { ExamplePage } from './pages/ExamplePage';
 
-/**
- * `grid` fixture: every test gets a fresh browser context and opens the demo itself,
- * so each test runs on its own, in any order.
- */
-export const test = base.extend<{ grid: DataGridPage }>({
+/** Opens the example page in a fresh browser context and gives the test its grid. */
+export const test = base.extend<{ grid: DataGrid }>({
   grid: async ({ page }, use) => {
-    const grid = new DataGridPage(page);
-    await grid.open();
-    await use(grid);
+    const examplePage = new ExamplePage(page);
+    await examplePage.open();
+    await use(examplePage.grid);
   },
 });
 

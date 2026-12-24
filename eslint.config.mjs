@@ -16,6 +16,17 @@ export default tseslint.config(
     rules: {
       // Forgotten `await` is the most common Playwright bug.
       '@typescript-eslint/no-floating-promises': 'error',
+      // Clear names instead of single letters.
+      'id-length': ['error', { min: 2 }],
+      // One class or file must not do everything.
+      'max-lines': ['error', { max: 250 }],
+    },
+  },
+  {
+    files: ['src/**/*.ts', 'tests/support/**/*.ts'],
+    rules: {
+      // Every number has a name that explains it.
+      '@typescript-eslint/no-magic-numbers': ['error', { ignore: [-1, 0, 1, 2] }],
     },
   },
   {
@@ -23,19 +34,15 @@ export default tseslint.config(
     ...playwright.configs['flat/recommended'],
     rules: {
       ...playwright.configs['flat/recommended'].rules,
-      // Assertions live in helper functions (expectFiltered, checkGroups) — tell the rule about them.
-      'playwright/expect-expect': ['error', { assertFunctionNames: ['expectFiltered', 'checkGroups'] }],
+      // Some checks live in helper functions and in the grid, tell the rule about them.
+      'playwright/expect-expect': ['error', { assertFunctionNames: ['expectRows', 'expectNoMatchingRows'] }],
       // Test-case tags come from loop data (variables); this rule only understands literal strings.
       // Playwright itself rejects a tag that does not start with "@" when the tests are loaded.
       'playwright/valid-test-tags': 'off',
     },
   },
   {
-    files: ['eslint.config.mjs', 'scripts/**/*.mjs'],
+    files: ['eslint.config.mjs'],
     ...tseslint.configs.disableTypeChecked,
-    languageOptions: {
-      ...tseslint.configs.disableTypeChecked.languageOptions,
-      globals: { process: 'readonly', console: 'readonly' },
-    },
   },
 );

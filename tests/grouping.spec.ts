@@ -1,97 +1,57 @@
-import { test, expect } from '../src/fixtures';
-import { Col, DEFAULT_ROW_COUNT, type DataGridPage, type GridRow } from '../src/pages/DataGridPage';
+import { expect, test } from '../src/fixtures';
+import type { GridRow } from '../src/utils/csvExport';
+import { groupRows } from '../src/utils/rows';
+import { expectOnScreen } from './support/assertions';
 
-// Tags are the test case IDs from TEST_CASES.md: allTag — all groups expanded, oneTag — one group expanded.
+// The tags are the test case IDs from TEST_CASES.md.
 const columns = [
-  { title: 'Language', colId: Col.language, allTag: '@TC-G-01', oneTag: '@TC-G-02' },
-  { title: 'Country', colId: Col.country, allTag: '@TC-G-03', oneTag: '@TC-G-04' },
-  { title: 'Game Name', colId: Col.gameName, allTag: '@TC-G-05', oneTag: '@TC-G-06' },
+  { column: 'Language', tags: { allGroups: '@TC-G-01', oneGroup: '@TC-G-02' } },
+  { column: 'Country', tags: { allGroups: '@TC-G-03', oneGroup: '@TC-G-04' } },
+  { column: 'Game Name', tags: { allGroups: '@TC-G-05', oneGroup: '@TC-G-06' } },
 ];
 
-/**
- * After grouping, the grouped column is hidden, so leaf rows no longer show the value.
- * Before grouping we save "row-id -> value"; AG Grid keeps the same row-id for a record when it is grouped.
- */
-async function readValuesById(grid: DataGridPage, colId: string): Promise<Map<string, string>> {
-  const rows = await grid.getAllRows([colId]);
-  return new Map(rows.map((r) => [r.rowId, r.values[colId]]));
-}
-
-/** Checks that each leaf row belongs to the group above it and that group counts are right. */
-function checkGroups(rows: GridRow[], valueById: Map<string, string>, onlyGroup?: string) {
-  const problems: string[] = [];
-  const leavesPerGroup = new Map<string, number>();
-  let current: GridRow | undefined;
-
-  for (const row of rows) {
-    if (row.isGroup) {
-      current = row;
-      continue;
-    }
-    if (!current) {
-      problems.push(`row ${row.index} is not inside a group`);
-      continue;
-    }
-    const key = current.groupKey!;
-    leavesPerGroup.set(key, (leavesPerGroup.get(key) ?? 0) + 1);
-    const actual = valueById.get(row.rowId);
-    if (actual !== key) problems.push(`row-id ${row.rowId} has value "${actual}" but is in group "${key}"`);
-  }
-
-  for (const group of rows.filter((r) => r.isGroup)) {
-    const leaves = leavesPerGroup.get(group.groupKey!) ?? 0;
-    const expanded = onlyGroup === undefined || onlyGroup === group.groupKey;
-    if (expanded && leaves !== group.groupCount) {
-      problems.push(`group "${group.groupKey}" says (${group.groupCount}) but shows ${leaves} rows`);
-    }
-  }
-  expect(problems).toEqual([]);
-  return leavesPerGroup;
-}
-
-/** The first group row, or a clear error if grouping produced no groups. */
-function firstGroupOf(rows: GridRow[]): GridRow & { groupKey: string } {
-  const group = rows.find((r) => r.isGroup);
-  if (!group?.groupKey) throw new Error('grouping produced no group rows');
-  return { ...group, groupKey: group.groupKey };
+/** The group column on the screen: "English (253)" for a group and, if it is expanded, the names of its people. */
+function groupColumnLines(groups: Map<string, GridRow[]>, isExpanded: (group: string) => boolean): string[] {
+  return [...groups].flatMap(([group, rows]) => {
+    const names = rows.map((row) => row.Name);
+    return [`${group} (${rows.length})`, ...(isExpanded(group) ? names : [])];
+  });
 }
 
 test.describe('Grouping', () => {
-  for (const { title, colId, allTag, oneTag } of columns) {
-    test(`${title}: all groups expanded, every row is in the right group`, { tag: allTag }, async ({ grid }) => {
-      const valueById = await readValuesById(grid, colId);
-      const expectedGroups = new Set(valueById.values());
+  for (const { column, tags } of columns) {
+    test(`${column}: every row is in its group`, { tag: tags.allGroups }, async ({ grid }) => {
+      const expectedGroups = groupRows(await grid.exportRows(), column);
 
-      await grid.groupBy(colId);
+      await grid.groupBy(column);
       await grid.expandAllGroups();
-      const rows = await grid.getAllRows();
 
-      const groups = rows.filter((r) => r.isGroup);
-      expect(new Set(groups.map((g) => g.groupKey)), 'one group per distinct value').toEqual(expectedGroups);
-      expect(groups, 'no duplicate groups').toHaveLength(expectedGroups.size);
-      expect(groups.every((g) => g.level === 0)).toBe(true);
-      expect(
-        rows.filter((r) => !r.isGroup),
-        'all records are shown under groups',
-      ).toHaveLength(DEFAULT_ROW_COUNT);
-
-      checkGroups(rows, valueById);
+      const groups = await grid.exportGroupedRows();
+      expect(groups).toEqual(expectedGroups);
+      const expectedLines = groupColumnLines(groups, () => true);
+      await grid.expectRowCount(expectedLines.length);
+      await expectOnScreen(grid, 'Group', expectedLines);
     });
 
-    test(`${title}: expanding one group shows only its rows`, { tag: oneTag }, async ({ grid }) => {
-      const valueById = await readValuesById(grid, colId);
+    test(`${column}: expanding one group shows only its rows`, { tag: tags.oneGroup }, async ({ grid }) => {
+      const expectedGroups = groupRows(await grid.exportRows(), column);
 
-      await grid.groupBy(colId);
-      const firstGroup = firstGroupOf(await grid.getAllRows());
-      await grid.expandGroup(firstGroup.groupKey);
-      const rows = await grid.getAllRows();
+      await grid.groupBy(column);
+      const groups = await grid.exportGroupedRows();
+      expect(groups).toEqual(expectedGroups);
+      // While all groups are closed, the screen has the names and row counts of as many groups as fit.
+      await expectOnScreen(
+        grid,
+        'Group',
+        groupColumnLines(groups, () => false),
+      );
 
-      const leaves = checkGroups(rows, valueById, firstGroup.groupKey);
-      expect([...leaves.keys()], 'only the expanded group has visible rows').toEqual([firstGroup.groupKey]);
-      expect(leaves.get(firstGroup.groupKey), 'group shows the count it reports').toBe(firstGroup.groupCount);
-      // The count above comes from the grid itself; compare with the data read before grouping too.
-      const inData = [...valueById.values()].filter((v) => v === firstGroup.groupKey).length;
-      expect(leaves.get(firstGroup.groupKey), 'group has every record with this value').toBe(inData);
+      const [firstGroup] = groups.keys();
+      await grid.expandGroup(firstGroup);
+
+      const expectedLines = groupColumnLines(groups, (group) => group === firstGroup);
+      await grid.expectRowCount(expectedLines.length);
+      await expectOnScreen(grid, 'Group', expectedLines);
     });
   }
 });

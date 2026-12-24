@@ -1,40 +1,34 @@
-import { test, expect } from '../src/fixtures';
-import { Col, DEFAULT_ROW_COUNT, type SortDirection } from '../src/pages/DataGridPage';
-import { compareStrings, findOrderViolation, parseMoney } from '../src/utils/values';
+import { expect, test } from '../src/fixtures';
+import { inFixedOrder } from '../src/utils/rows';
+import { compareNumbers, compareTexts, sortValues } from '../src/utils/values';
+import { expectOnScreen } from './support/assertions';
 
-const byMoney = (a: string, b: string) => parseMoney(a) - parseMoney(b);
-
-// `tags` are the test case IDs from TEST_CASES.md, in the order of `directions`: [ascending, descending].
+// The tags are the test case IDs from TEST_CASES.md.
 const columns = [
-  { title: 'Name', colId: Col.name, compare: compareStrings, tags: ['@TC-S-01', '@TC-S-02'] },
-  { title: 'Language', colId: Col.language, compare: compareStrings, tags: ['@TC-S-03', '@TC-S-04'] },
-  { title: 'Total Winnings', colId: Col.totalWinnings, compare: byMoney, tags: ['@TC-S-05', '@TC-S-06'] },
-  { title: 'Oct', colId: Col.oct, compare: byMoney, tags: ['@TC-S-07', '@TC-S-08'] },
+  { column: 'Name', compare: compareTexts, tags: { ascending: '@TC-S-01', descending: '@TC-S-02' } },
+  { column: 'Language', compare: compareTexts, tags: { ascending: '@TC-S-03', descending: '@TC-S-04' } },
+  { column: 'Total Winnings', compare: compareNumbers, tags: { ascending: '@TC-S-05', descending: '@TC-S-06' } },
+  { column: 'Oct', compare: compareNumbers, tags: { ascending: '@TC-S-07', descending: '@TC-S-08' } },
 ];
-const directions: SortDirection[] = ['ascending', 'descending'];
 
 test.describe('Sorting', () => {
-  for (const { title, colId, compare, tags } of columns) {
-    for (const [i, direction] of directions.entries()) {
-      test(`${title}: ${direction}`, { tag: tags[i] }, async ({ grid }) => {
-        const before = await grid.getColumnValues(colId);
+  for (const { column, compare, tags } of columns) {
+    for (const direction of ['ascending', 'descending'] as const) {
+      test(`${column}: ${direction}`, { tag: tags[direction] }, async ({ grid }) => {
+        const rowsBefore = await grid.exportRows();
+        const expectedValues = sortValues(
+          rowsBefore.map((row) => row[column]),
+          compare,
+          direction,
+        );
 
-        await grid.sortBy(colId, direction);
-        const after = await grid.getColumnValues(colId);
+        await grid.sortBy(column, direction);
 
-        // Same rows, only the order changed.
-        expect(after).toHaveLength(DEFAULT_ROW_COUNT);
-        const byText = (a: string, b: string) => a.localeCompare(b);
-        expect([...after].sort(byText)).toEqual([...before].sort(byText));
-
-        const broken = findOrderViolation(after, compare, direction);
-        expect(
-          broken,
-          broken < 0 ? '' : `order breaks at row ${broken}: "${after[broken - 1]}" then "${after[broken]}"`,
-        ).toBe(-1);
-        // The order check above already fails on an unsorted grid. This one guards against a degenerate
-        // column where all values are equal: then any order would count as "sorted".
-        expect(compare(after[0], after[after.length - 1])).not.toBe(0);
+        await expectOnScreen(grid, column, expectedValues);
+        const rowsAfter = await grid.exportRows();
+        expect(rowsAfter.map((row) => row[column])).toEqual(expectedValues);
+        // Whole rows have moved: no row is lost and no value has gone to another person.
+        expect(inFixedOrder(rowsAfter)).toEqual(inFixedOrder(rowsBefore));
       });
     }
   }
